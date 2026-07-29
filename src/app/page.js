@@ -297,14 +297,15 @@ export default function Home() {
         setNoteText(noteToSend); // Restore text on failure
         addFeedback('error', data.error || 'Gagal mengolah catatan.');
       }
-    } catch (e) {
-      console.error(e);
-      setNoteText(noteToSend); // Restore text on failure
-      addFeedback('error', 'Kesalahan koneksi saat mengirim catatan.');
-    } finally {
-      setDumpLoading(false);
     }
+  } catch (e) {
+    console.error(e);
+    setNoteText(noteToSend); // Restore text on failure
+    addFeedback('error', 'Kesalahan koneksi saat mengirim catatan.');
+  } finally {
+    setDumpLoading(false);
   }
+}
 
   async function resolveConflict(resolution) {
     if (!pendingConflict) return;
