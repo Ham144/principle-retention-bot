@@ -2,6 +2,8 @@ import { Markup } from 'telegraf';
 import { bot } from '@/lib/telegram';
 import { initDb, getPrinciplesForReview } from '@/lib/db';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request) {
   return handleCronTrigger(request);
 }

@@ -1,5 +1,7 @@
 import { bot } from '@/lib/telegram';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -19,15 +21,19 @@ export async function POST(request) {
 // GET request registers the webhook automatically
 export async function GET(request) {
   const url = new URL(request.url);
-  const domain = url.origin;
+  
+  // Read forwarded headers from Nginx reverse proxy
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || url.host;
+  const proto = request.headers.get('x-forwarded-proto') || 'https';
+  const domain = `${proto}://${host}`;
   const webhookUrl = `${domain}/api/telegram-webhook`;
 
   // Protect this endpoint so only the authorized domain registers the webhook
   // Avoid configuring setWebhook during local development automatically if using localhost
-  if (domain.includes('localhost') || domain.includes('127.0.0.1')) {
+  if (host.includes('localhost') || host.includes('127.0.0.1')) {
     return Response.json({
       success: true,
-      message: `Running locally. Use ngrok or localtunnel to expose port ${process.env.PORT }, then register manually.`,
+      message: 'Running locally. Use ngrok or localtunnel to expose port 3000, then register manually.',
       local_webhook_suggestion: `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<YOUR_TUNNEL_URL>/api/telegram-webhook`
     });
   }

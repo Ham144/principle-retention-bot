@@ -80,7 +80,7 @@ export async function parseAndSliceInput(text, existingThreads) {
     Existing threads: [${threadsStr}]
     
     User Input:
-    "${text}"
+    ${JSON.stringify(text)}
 
     Your output MUST be a JSON object containing a "results" array matching this structure:
     {
@@ -97,7 +97,11 @@ export async function parseAndSliceInput(text, existingThreads) {
 
   try {
     const responseText = await callOpenRouter(prompt, true);
-    const parsed = JSON.parse(responseText);
+    let cleaned = responseText.trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+    }
+    const parsed = JSON.parse(cleaned);
     return parsed.results || [];
   } catch (error) {
     console.error('Error in parseAndSliceInput:', error);
@@ -122,7 +126,7 @@ export async function checkConflict(newContent, existingPrinciples) {
     Determine if the NEW principle directly contradicts, clashes with, or is an obvious duplicate of one of the EXISTING principles.
 
     New Principle:
-    "${newContent}"
+    ${JSON.stringify(newContent)}
 
     Existing Principles:
     ${existingList}
@@ -138,7 +142,11 @@ export async function checkConflict(newContent, existingPrinciples) {
 
   try {
     const responseText = await callOpenRouter(prompt, true);
-    return JSON.parse(responseText);
+    let cleaned = responseText.trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
+    }
+    return JSON.parse(cleaned);
   } catch (error) {
     console.error('Error in checkConflict:', error);
     return { conflict: false, existing_id: null, reason: null };
