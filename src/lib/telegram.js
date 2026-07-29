@@ -71,7 +71,7 @@ bot.start((ctx) => {
 });
 
 // Listing threads
-bot.command('threads', async (ctx) => {
+bot.command(['threads', 'thread'], async (ctx) => {
   try {
     await initDb();
     const threads = await getAllThreads();
