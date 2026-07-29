@@ -183,6 +183,13 @@ export async function POST(request) {
       return Response.json({ success: true, message: `Status thread ${thread.name} diubah ke ${status}.` });
     }
 
+    // 2.5. Add Log Action (Bypass AI)
+    if (action === 'add_log') {
+      const { threadId, content } = body;
+      await addLog(threadId, content);
+      return Response.json({ success: true, message: 'Progress log berhasil dicatat.' });
+    }
+
     // 3. Resolve Conflict Action
     if (action === 'resolve_conflict') {
       const { resolution, threadId, content, existingId } = body;

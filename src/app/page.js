@@ -21,6 +21,9 @@ export default function Home() {
   const [consultAnswer, setConsultAnswer] = useState('');
   const [consultLoading, setConsultLoading] = useState(false);
 
+  const [isDirectLog, setIsDirectLog] = useState(false);
+  const [directLogThreadId, setDirectLogThreadId] = useState('');
+
   // Set document title
   useEffect(() => {
     document.title = '🧠 OS Otak: RAM Manager';
@@ -74,6 +77,10 @@ export default function Home() {
         setThreads(data.threads);
         setActiveCount(data.activeCount);
         setDuePrinciples(data.duePrinciples || []);
+        if (data.threads && data.threads.length > 0) {
+          const activeOrFirst = data.threads.find(t => t.status === 'active') || data.threads[0];
+          setDirectLogThreadId(prev => prev || activeOrFirst.id);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -235,16 +242,36 @@ export default function Home() {
     setNoteText(''); // Instantly clear input to block double-clicks
     setDumpLoading(true);
     try {
-      const res = await fetch('/api/dashboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'dump_note',
-          note: noteToSend
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      if (isDirectLog) {
+        const res = await fetch('/api/dashboard', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'add_log',
+            threadId: directLogThreadId,
+            content: noteToSend
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          addFeedback('success', `Progress log berhasil dicatat.`);
+          setIsDirectLog(false);
+          loadData();
+        } else {
+          setNoteText(noteToSend);
+          addFeedback('error', data.error || 'Gagal menyimpan log.');
+        }
+      } else {
+        const res = await fetch('/api/dashboard', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'dump_note',
+            note: noteToSend
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
         // Process AI parsing results
         const newConfirms = [];
         data.results.forEach(resItem => {
@@ -779,22 +806,58 @@ export default function Home() {
           <div className="sidebar-panel">
             <h3>📝 Catatan Riset / Dump Ide</h3>
             <form onSubmit={handleDumpNote}>
-              <div className="form-group">
+              <div className="form-group" style={{ marginBottom: '0.5rem' }}>
                 <textarea 
                   id="note-textarea"
                   value={noteText}
                   onChange={(e) => setNoteText(e.target.value)}
-                  placeholder="Paste riset mentah berisi fakta/ide di sini. AI akan memecah, mencocokkan thread, dan memperingatkan jika ada benturan strategi..."
+                  placeholder={isDirectLog ? "Ketik catatan progress cepat di sini (misal: budget naik, target tercapai)..." : "Paste riset mentah berisi fakta/ide di sini. AI akan memecah, mencocokkan thread, dan memperingatkan jika ada benturan strategi..."}
                   disabled={dumpLoading}
+                  style={{ minHeight: isDirectLog ? '80px' : '120px' }}
                 />
               </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                <input 
+                  type="checkbox" 
+                  id="is-log-checkbox"
+                  checked={isDirectLog} 
+                  onChange={(e) => setIsDirectLog(e.target.checked)} 
+                  style={{ width: 'auto', cursor: 'pointer' }}
+                />
+                <label htmlFor="is-log-checkbox" style={{ cursor: 'pointer', userSelect: 'none' }}>Bypass AI: Simpan sebagai Progress Log</label>
+              </div>
+
+              {isDirectLog && (
+                <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem', fontWeight: 500 }}>Target Thread:</label>
+                  <select
+                    style={{
+                      width: '100%',
+                      background: '#18181b',
+                      border: '1px solid var(--card-border)',
+                      borderRadius: '6px',
+                      color: 'var(--text-primary)',
+                      padding: '0.4rem',
+                      fontSize: '0.85rem'
+                    }}
+                    value={directLogThreadId}
+                    onChange={(e) => setDirectLogThreadId(e.target.value)}
+                  >
+                    {threads.map(t => (
+                      <option key={t.id} value={t.id}>{t.name} ({t.status === 'sandbox' ? 'Quarantine' : t.status === 'cold' ? 'Standby' : 'Active'})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <button 
                 type="submit" 
                 id="submit-note-btn"
                 className="btn btn-primary" 
                 disabled={dumpLoading || !noteText.trim()}
               >
-                {dumpLoading ? 'Mengolah dengan AI...' : 'Kirim Catatan'}
+                {dumpLoading ? 'Memproses...' : isDirectLog ? 'Simpan Progress Log' : 'Kirim Catatan'}
               </button>
             </form>
           </div>
