@@ -6,6 +6,7 @@ import {
   getThread,
   createThread,
   updateThreadStatus,
+  updateThreadName,
   getPrinciple,
   addPrinciple,
   getPrinciplesByThread,
@@ -58,8 +59,11 @@ bot.help((ctx) => {
     `• /log <id-thread> <catatan> - Catat progress cepat\n` +
     `• /review - Ulas prinsip secara interaktif (Active & Cold)\n` +
     `• /tanya <pertanyaan> - Tanya OS Otak AI (selaras dengan prinsipmu)\n` +
-    `• /addthread <id-thread> <nama> - Tambah thread baru (karantina 7 hari jika SOS)\n\n` +
-    `*Alur Input:* Kirim catatan/riset mentah langsung tanpa perintah. AI akan memecah, mendistribusikan, dan memicu *Conflict Guard* jika ada pertentangan.`,
+    `• /addthread <Nama Panjang Thread> - Tambah thread baru\n` +
+    `• /rename <id-thread> <Nama Baru> - Ubah nama thread\n\n` +
+    `*Alur Input:*\n` +
+    `1. Kirim chat biasa untuk **Tanya/Diskusi** (AI akan menyintesis saran sesuai prinsipmu).\n` +
+    `2. Gunakan awalan nama thread diikuti titik dua untuk **Menyimpan Aturan Baru** (contoh: \`personal: warna mmk harus sama...\`).`,
     { parse_mode: 'Markdown' }
   );
 });
@@ -122,19 +126,18 @@ bot.command('focus', async (ctx) => {
 
 // Add thread
 bot.command('addthread', async (ctx) => {
-  const args = ctx.message.text.split(' ').slice(1);
-  if (args.length < 2) {
-    return ctx.reply('❌ Format salah. Gunakan: /addthread <id-thread-hyphenated> <Nama Panjang Thread>');
+  const name = ctx.message.text.split(' ').slice(1).join(' ').trim();
+  if (!name) {
+    return ctx.reply('❌ Format salah. Gunakan: /addthread <Nama Panjang Thread> (misal: /addthread Obsidian Pantri)');
   }
-  const id = args[0].toLowerCase().replace(/\s+/g, '-');
-  const name = args.slice(1).join(' ');
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
   try {
     await initDb();
     const exists = await getThread(id);
     if (exists) return ctx.reply(`❌ Thread dengan ID \`${id}\` sudah ada.`);
 
-    const isCore = ['pethalvoid', 'nutra', 'career-search'].includes(id);
+    const isCore = ['pethalvoid', 'nutra', 'career-search', 'personal'].includes(id);
     const status = isCore ? 'cold' : 'sandbox';
     const quarantineDays = isCore ? 0 : 7;
 
@@ -152,6 +155,29 @@ bot.command('addthread', async (ctx) => {
   } catch (error) {
     console.error(error);
     return ctx.reply('❌ Gagal menambahkan thread baru.');
+  }
+});
+
+// Rename thread name
+bot.command('rename', async (ctx) => {
+  const text = ctx.message.text;
+  const match = text.match(/^\/rename\s+([a-zA-Z0-9-_]+)\s+(.+)$/);
+  if (!match) {
+    return ctx.reply('❌ Format salah. Gunakan: /rename <id-thread> <Nama Baru Thread>');
+  }
+  const threadId = match[1].toLowerCase();
+  const newName = match[2].trim();
+
+  try {
+    await initDb();
+    const thread = await getThread(threadId);
+    if (!thread) return ctx.reply(`❌ Thread \`${threadId}\` tidak ditemukan.`);
+
+    await updateThreadName(threadId, newName);
+    return ctx.reply(`✅ Nama thread \`${threadId}\` berhasil diubah menjadi **${newName}**.`);
+  } catch (error) {
+    console.error(error);
+    return ctx.reply('❌ Gagal mengubah nama thread.');
   }
 });
 

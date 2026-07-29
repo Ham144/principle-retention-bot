@@ -112,6 +112,13 @@ export async function updateThreadStatus(id, status) {
   });
 }
 
+export async function updateThreadName(id, name) {
+  return client.execute({
+    sql: `UPDATE threads SET name = ? WHERE id = ?`,
+    args: [name, id]
+  });
+}
+
 export async function deleteThread(id) {
   return client.execute({
     sql: `DELETE FROM threads WHERE id = ?`,
