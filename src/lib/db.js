@@ -119,6 +119,14 @@ export async function updateThreadName(id, name) {
   });
 }
 
+export async function getExpiredSandboxThreads() {
+  const res = await client.execute(`
+    SELECT * FROM threads 
+    WHERE status = 'sandbox' AND quarantine_until <= CURRENT_TIMESTAMP
+  `);
+  return res.rows;
+}
+
 export async function deleteThread(id) {
   return client.execute({
     sql: `DELETE FROM threads WHERE id = ?`,

@@ -1,6 +1,6 @@
 import { Markup } from 'telegraf';
 import { bot } from '@/lib/telegram';
-import { initDb, getPrinciplesForReview } from '@/lib/db';
+import { initDb, getPrinciplesForReview, getExpiredSandboxThreads } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,40 +38,59 @@ async function handleCronTrigger(request) {
     // 2. Initialize database
     await initDb();
 
-    // 3. Fetch due principles
+    // 3. Fetch due principles & expired sandbox threads
     const duePrinciples = await getPrinciplesForReview();
-    if (duePrinciples.length === 0) {
-      return Response.json({ success: true, message: 'No principles due for review today.' });
+    const expiredSandboxThreads = await getExpiredSandboxThreads();
+
+    if (duePrinciples.length === 0 && expiredSandboxThreads.length === 0) {
+      return Response.json({ success: true, message: 'No principles or sandbox threads due for review today.' });
     }
 
-    // 4. Select one randomly
-    const target = duePrinciples[Math.floor(Math.random() * duePrinciples.length)];
+    let target = null;
+    let message = '';
 
-    const message = 
-      `💡 **PRINSIP ${target.thread_name.toUpperCase()} HARI INI:**\n\n` +
-      `"${target.content}"`;
+    if (duePrinciples.length > 0) {
+      target = duePrinciples[Math.floor(Math.random() * duePrinciples.length)];
+      message = 
+        `💡 **PRINSIP ${target.thread_name.toUpperCase()} HARI INI:**\n\n` +
+        `"${target.content}"`;
+    }
+
+    if (expiredSandboxThreads.length > 0) {
+      const sandboxList = expiredSandboxThreads.map(t => `• \`${t.id}\` - ${t.name}`).join('\n');
+      if (message) message += '\n\n';
+      message += 
+        `⏳ **EVALUASI SHINY OBJECT:**\n` +
+        `Thread berikut telah menyelesaikan karantina 7 hari. Tentukan kelayakan fokusnya sekarang (aktifkan via /focus atau hapus jika tidak perlu):\n` +
+        `${sandboxList}`;
+    }
 
     // 5. Send message
-    await bot.telegram.sendMessage(authorizedUserId, message, {
-      parse_mode: 'Markdown',
-      ...Markup.inlineKeyboard([
-        [
-          Markup.button.callback('✅ Paham', `paham_${target.id}`),
-          Markup.button.callback('✏️ Edit', `edit_${target.id}`)
-        ],
-        [
-          Markup.button.callback('🗑️ Hapus', `del_pr_${target.id}`),
-          Markup.button.callback('Berikutnya ➡️', `next_pr_${target.thread_id}_${target.id}`)
-        ]
-      ])
-    });
+    if (target) {
+      await bot.telegram.sendMessage(authorizedUserId, message, {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [
+            Markup.button.callback('✅ Paham', `paham_${target.id}`),
+            Markup.button.callback('✏️ Edit', `edit_${target.id}`)
+          ],
+          [
+            Markup.button.callback('🗑️ Hapus', `del_pr_${target.id}`),
+            Markup.button.callback('Berikutnya ➡️', `next_pr_${target.thread_id}_${target.id}`)
+          ]
+        ])
+      });
+    } else {
+      await bot.telegram.sendMessage(authorizedUserId, message, { parse_mode: 'Markdown' });
+    }
 
-    console.log(`Successfully pushed review principle ID ${target.id} via API trigger.`);
+    console.log(`Successfully executed cron job trigger. Due: ${duePrinciples.length}, Sandbox: ${expiredSandboxThreads.length}`);
     
     return Response.json({
       success: true,
-      message: `Pushed principle ID ${target.id}`,
-      principle: target.content
+      message: 'Cron job executed successfully',
+      dueCount: duePrinciples.length,
+      sandboxCount: expiredSandboxThreads.length
     });
 
   } catch (error) {
