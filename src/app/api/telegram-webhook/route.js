@@ -27,7 +27,7 @@ export async function GET(request) {
   if (domain.includes('localhost') || domain.includes('127.0.0.1')) {
     return Response.json({
       success: true,
-      message: 'Running locally. Use ngrok or localtunnel to expose port 3000, then register manually.',
+      message: `Running locally. Use ngrok or localtunnel to expose port ${process.env.PORT }, then register manually.`,
       local_webhook_suggestion: `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<YOUR_TUNNEL_URL>/api/telegram-webhook`
     });
   }

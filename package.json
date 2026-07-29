@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "dotenv -- next dev -p 8787",
     "build": "next build",
-    "start": "next start",
+    "start": "dotenv -- next start -p 8787",
     "lint": "eslint"
   },
   "dependencies": {
@@ -14,10 +14,11 @@
     "next": "16.2.12",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "telegraf": "^4.16.3" 
+    "telegraf": "^4.16.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "dotenv-cli": "^11.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
     "tailwindcss": "^4"
