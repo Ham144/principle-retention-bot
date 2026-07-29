@@ -42,30 +42,30 @@ body {
   font-family: var(--font-family);
   min-height: 100vh;
   line-height: 1.5;
-  padding: 2rem 1rem;
+  padding: 1.25rem 0.5rem;
 }
 
 /* Container */
 .container {
-  max-width: 1200px;
+  max-width: 1050px;
   margin: 0 auto;
-  padding: 0 1rem;
+  padding: 0 0.75rem;
 }
 
 /* Header */
 header {
-  margin-bottom: 3rem;
+  margin-bottom: 1.75rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid var(--card-border);
-  padding-bottom: 1.5rem;
+  padding-bottom: 1rem;
 }
 
 .logo-section h1 {
-  font-size: 2.2rem;
+  font-size: 1.8rem;
   font-weight: 700;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   background: linear-gradient(135deg, #ffffff 30%, #a855f7 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -76,46 +76,46 @@ header {
 
 .logo-section p {
   color: var(--text-secondary);
-  font-size: 0.95rem;
-  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  margin-top: 0.15rem;
 }
 
 .os-stats {
   display: flex;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .stat-badge {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  padding: 0.5rem 1rem;
+  padding: 0.4rem 0.75rem;
   border-radius: 9999px;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 500;
   backdrop-filter: var(--glass-blur);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
 }
 
 .stat-badge .indicator {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background-color: var(--color-active);
-  box-shadow: 0 0 10px var(--color-active);
+  box-shadow: 0 0 8px var(--color-active);
 }
 
 .stat-badge.cold .indicator {
   background-color: var(--color-cold);
-  box-shadow: 0 0 10px var(--color-cold);
+  box-shadow: 0 0 8px var(--color-cold);
 }
 
 /* Main Grid Layout */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 1fr 350px;
-  gap: 2rem;
+  grid-template-columns: 1fr 310px;
+  gap: 1.25rem;
 }
 
 @media (max-width: 900px) {
@@ -126,9 +126,9 @@ header {
 
 /* Thread Cards Section */
 .threads-section h2 {
-  font-size: 1.5rem;
+  font-size: 1.3rem;
   font-weight: 600;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -136,29 +136,29 @@ header {
 
 .thread-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 1.5rem;
-  margin-bottom: 3rem;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-bottom: 2rem;
 }
 
 /* Card Styling (Glassmorphism) */
 .thread-card {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  border-radius: 16px;
-  padding: 1.5rem;
+  border-radius: 12px;
+  padding: 1rem;
   backdrop-filter: var(--glass-blur);
   transition: var(--transition-smooth);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 240px;
+  min-height: 170px;
 }
 
 .thread-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   border-color: var(--card-border-glow);
-  box-shadow: 0 12px 24px -10px rgba(168, 85, 247, 0.15);
+  box-shadow: 0 8px 16px -8px rgba(168, 85, 247, 0.15);
 }
 
 .thread-card-header {
