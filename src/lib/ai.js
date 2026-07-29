@@ -171,7 +171,7 @@ export async function summarizeContext(threadName, principles, logs) {
     Recent Activity/Logs:
     ${lText || '(None)'}
 
-    Format the output cleanly in markdown:
+    Format the output cleanly in markdown in Indonesian (Bahasa Indonesia):
     🧠 **Context: ${threadName}**
 
     **Core Principles:**
@@ -180,7 +180,7 @@ export async function summarizeContext(threadName, principles, logs) {
     **Recent Progress:**
     (Provide 2-3 most important recent progress points, simplified)
 
-    Make the response very concise and impactful. No opening/closing remarks.
+    Make the response very concise, structured, and impactful. No opening/closing remarks.
   `;
   
   try {
