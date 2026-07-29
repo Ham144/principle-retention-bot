@@ -464,6 +464,66 @@ bot.action(/^conflict_skip_(\d+)$/, async (ctx) => {
   return ctx.answerCbQuery();
 });
 
+// Confirm Thread Creation callback handlers
+bot.action(/^create_confirm_(\d+)$/, async (ctx) => {
+  const userId = parseInt(ctx.match[1]);
+  if (ctx.from.id !== userId) return ctx.answerCbQuery('Akses ditolak.');
+  
+  try {
+    await initDb();
+    const pending = await getBotState(`pending_create_${userId}`);
+    if (!pending) return ctx.reply('Sesi konfirmasi kadaluarsa.');
+
+    await setBotState(`pending_create_${userId}`, null);
+    const capitalized = pending.threadId.charAt(0).toUpperCase() + pending.threadId.slice(1);
+    await createThread(pending.threadId, capitalized, 'sandbox', 7);
+    await addPrinciple(pending.threadId, pending.content);
+
+    await ctx.editMessageText(
+      `✅ **Thread Baru Dibuat:** \`${pending.threadId}\` (Quarantine / Karantina SOS).\n` +
+      `💡 Prinsip disimpan: "${pending.content}"`
+    );
+  } catch (error) {
+    console.error(error);
+    ctx.reply('❌ Gagal membuat thread baru.');
+  }
+  return ctx.answerCbQuery();
+});
+
+bot.action(/^map_confirm_(\d+)_(.+)$/, async (ctx) => {
+  const userId = parseInt(ctx.match[1]);
+  const targetThreadId = ctx.match[2];
+  if (ctx.from.id !== userId) return ctx.answerCbQuery('Akses ditolak.');
+
+  try {
+    await initDb();
+    const pending = await getBotState(`pending_create_${userId}`);
+    if (!pending) return ctx.reply('Sesi konfirmasi kadaluarsa.');
+
+    await setBotState(`pending_create_${userId}`, null);
+    await addPrinciple(targetThreadId, pending.content);
+
+    const targetThread = await getThread(targetThreadId);
+    await ctx.editMessageText(
+      `✅ Catatan dialihkan dan disimpan ke thread **${targetThread?.name || targetThreadId}**:\n` +
+      `"${pending.content}"`
+    );
+  } catch (error) {
+    console.error(error);
+    ctx.reply('❌ Gagal mengalihkan catatan.');
+  }
+  return ctx.answerCbQuery();
+});
+
+bot.action(/^ignore_confirm_(\d+)$/, async (ctx) => {
+  const userId = parseInt(ctx.match[1]);
+  if (ctx.from.id !== userId) return ctx.answerCbQuery('Akses ditolak.');
+
+  await setBotState(`pending_create_${userId}`, null);
+  await ctx.editMessageText('⏭️ Catatan diabaikan.');
+  return ctx.answerCbQuery();
+});
+
 // Text Catch-all Handler
 bot.on('text', async (ctx) => {
   const text = ctx.message.text;
@@ -487,81 +547,95 @@ bot.on('text', async (ctx) => {
       return ctx.reply(`✅ Prinsip berhasil direvisi menjadi:\n"${text}"`);
     }
 
-    // 2. Dump Notes
-    const waitMsg = await ctx.reply('⏳ Memproses & mengklasifikasi catatan riset...');
-    const existingThreads = await getAllThreads();
-    const slicedItems = await parseAndSliceInput(text, existingThreads);
+    // 2. Check for Prefix (e.g. personal: content)
+    const prefixMatch = text.match(/^([a-zA-Z0-9-_]+):\s*(.+)$/s);
+    if (prefixMatch) {
+      const rawPrefix = prefixMatch[1].toLowerCase().replace(/\s+/g, '-');
+      const content = prefixMatch[2].trim();
 
-    for (const item of slicedItems) {
-      let thread = existingThreads.find(t => t.id === item.thread_id);
+      const waitMsg = await ctx.reply('⏳ Memproses & menganalisis catatan...');
+      const existingThreads = await getAllThreads();
+      let thread = existingThreads.find(t => t.id === rawPrefix);
+
       if (!thread) {
-        const name = item.new_thread_name || `New Thread: ${item.thread_id}`;
-        await createThread(item.thread_id, name, 'sandbox', 7);
-        ctx.reply(`⏳ **Thread Baru Terdeteksi:** \`${item.thread_id}\` (${name}) masuk ke karantina SOS.`);
-        thread = { id: item.thread_id, name, status: 'sandbox' };
+        // Instead of auto-creating, we ask the user for confirmation via Inline Buttons
+        await setBotState(`pending_create_${ctx.from.id}`, {
+          threadId: rawPrefix,
+          content: content
+        });
+
+        await ctx.reply(
+          `❓ **Thread Baru Terdeteksi:** \`${rawPrefix}\` tidak terdaftar.\n` +
+          `Apakah Anda ingin membuat thread ini sebagai Sandbox (Quarantine 7 hari), memetakan ke thread 'personal', atau mengabaikannya?\n\n` +
+          `Catatan: "${content}"`,
+          Markup.inlineKeyboard([
+            [Markup.button.callback(`Buat Thread: ${rawPrefix}`, `create_confirm_${ctx.from.id}`)],
+            [Markup.button.callback('Petakan ke Personal', `map_confirm_${ctx.from.id}_personal`)],
+            [Markup.button.callback('Abaikan', `ignore_confirm_${ctx.from.id}`)]
+          ])
+        );
+        
+        try {
+          await ctx.deleteMessage(waitMsg.message_id);
+        } catch (_) {}
+        return;
       }
 
-      if (item.type === 'focus_change') {
-        const targetStatus = item.target_status || 'active';
-        if (targetStatus === 'active') {
-          const activeThreads = await getActiveThreads();
-          const isAlreadyActive = activeThreads.some(t => t.id === item.thread_id);
+      // Thread exists! Slice & parse content under this thread
+      const slicedItems = await parseAndSliceInput(content, [thread]);
+      for (const item of slicedItems) {
+        if (item.type === 'ignore') continue;
+        
+        if (item.type === 'log') {
+          await addLog(thread.id, item.content);
+          await ctx.reply(`✅ Progress dicatat ke **${thread.name}**:\n"${item.content}"`);
+        } else {
+          const existingPrinciples = await getPrinciplesByThread(thread.id);
+          const check = await checkConflict(item.content, existingPrinciples);
 
-          if (isAlreadyActive) {
-            ctx.reply(`ℹ️ Thread **${thread.name}** sudah dalam status aktif.`);
-          } else if (activeThreads.length >= 3) {
-            const activeList = activeThreads.map(t => `• ${t.name}`).join('\n');
-            ctx.reply(
-              `🚫 **RAM Penuh! Aktivasi Ditolak.**\n\n` +
-              `Kamu ingin memfokuskan thread **${thread.name}**, tetapi slot Thread Aktif saat ini sudah penuh (3/3):\n` +
-              `${activeList}\n\n` +
-              `Kamu harus menonaktifkan salah satu thread aktif tersebut terlebih dahulu via /focus sebelum bisa mengaktifkan yang baru.`
-            );
+          if (check.conflict) {
+            const pendingConflicts = await getBotState('pending_conflicts') || [];
+            const pendingIndex = pendingConflicts.length;
+            pendingConflicts.push({
+              thread_id: thread.id,
+              content: item.content,
+              existing_id: check.existing_id
+            });
+            await setBotState('pending_conflicts', pendingConflicts);
+
+            const conflictMsg = 
+              `⚠️ **Tabrakan Prinsip pada Thread [${thread.name}]!**\n\n` +
+              `• *Prinsip Baru:* "${item.content}"\n` +
+              `• *Alasan Tabrakan:* ${check.reason}\n\n` +
+              `Apakah Anda ingin mengganti prinsip lama dengan prinsip baru ini?`;
+
+            await ctx.reply(conflictMsg, Markup.inlineKeyboard([
+              Markup.button.callback('Ganti (Replace)', `conflict_replace_${pendingIndex}`),
+              Markup.button.callback('Lewati (Skip)', `conflict_skip_${pendingIndex}`)
+            ]));
           } else {
-            await updateThreadStatus(item.thread_id, 'active');
-            ctx.reply(`🔥 Thread **${thread.name}** berhasil diaktifkan ke status **Active (Hype)**!`);
+            await addPrinciple(thread.id, item.content);
+            await ctx.reply(`💡 Prinsip baru disimpan ke **${thread.name}**:\n"${item.content}"`);
           }
-        } else {
-          await updateThreadStatus(item.thread_id, 'cold');
-          ctx.reply(`❄️ Thread **${thread.name}** dinonaktifkan menjadi status **Cold (Standby)**.`);
-        }
-      } else if (item.type === 'log') {
-        await addLog(item.thread_id, item.content);
-        ctx.reply(`✅ Progress dicatat ke **${thread.name}**:\n"${item.content}"`);
-      } else {
-        const existingPrinciples = await getPrinciplesByThread(item.thread_id);
-        const check = await checkConflict(item.content, existingPrinciples);
-
-        if (check.conflict) {
-          const pendingConflicts = await getBotState('pending_conflicts') || [];
-          const pendingIndex = pendingConflicts.length;
-          pendingConflicts.push({
-            thread_id: item.thread_id,
-            content: item.content,
-            existing_id: check.existing_id
-          });
-          await setBotState('pending_conflicts', pendingConflicts);
-
-          const conflictMsg = 
-            `⚠️ **Tabrakan Prinsip pada Thread [${thread.name}]!**\n\n` +
-            `• *Prinsip Baru:* "${item.content}"\n` +
-            `• *Alasan Tabrakan:* ${check.reason}\n\n` +
-            `Apakah Anda ingin mengganti prinsip lama dengan prinsip baru ini?`;
-
-          await ctx.reply(conflictMsg, Markup.inlineKeyboard([
-            Markup.button.callback('Ganti (Replace)', `conflict_replace_${pendingIndex}`),
-            Markup.button.callback('Lewati (Skip)', `conflict_skip_${pendingIndex}`)
-          ]));
-        } else {
-          await addPrinciple(item.thread_id, item.content);
-          ctx.reply(`💡 Prinsip baru disimpan ke **${thread.name}**:\n"${item.content}"`);
         }
       }
+
+      try {
+        await ctx.deleteMessage(waitMsg.message_id);
+      } catch (_) {}
+      return;
     }
 
+    // 3. No prefix! Treat it as a direct consultation query (/tanya)
+    const waitMsg = await ctx.reply('🧠 Menganalisis pertanyaan di bawah lensa prinsip Anda...');
+    const allPrinciples = await getAllPrinciples();
+    const answer = await consultAI(text, allPrinciples);
+    
     try {
       await ctx.deleteMessage(waitMsg.message_id);
     } catch (_) {}
+    
+    return ctx.reply(answer, { parse_mode: 'Markdown' });
 
   } catch (error) {
     console.error(error);
