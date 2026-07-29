@@ -289,7 +289,12 @@ bot.command('tanya', async (ctx) => {
     await initDb();
     const allPrinciples = await getAllPrinciples();
     const answer = await consultAI(query, allPrinciples);
-    return ctx.reply(answer, { parse_mode: 'Markdown' });
+    try {
+      return await ctx.reply(answer, { parse_mode: 'Markdown' });
+    } catch (err) {
+      console.warn('Markdown parsing failed on /tanya, falling back to plain text:', err);
+      return await ctx.reply(answer);
+    }
   } catch (error) {
     console.error(error);
     return ctx.reply('❌ Gagal berdiskusi dengan AI.');
@@ -635,7 +640,12 @@ bot.on('text', async (ctx) => {
       await ctx.deleteMessage(waitMsg.message_id);
     } catch (_) {}
     
-    return ctx.reply(answer, { parse_mode: 'Markdown' });
+    try {
+      return await ctx.reply(answer, { parse_mode: 'Markdown' });
+    } catch (err) {
+      console.warn('Markdown parsing failed on text consult, falling back to plain text:', err);
+      return await ctx.reply(answer);
+    }
 
   } catch (error) {
     console.error(error);
