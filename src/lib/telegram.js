@@ -12,6 +12,7 @@ import {
   getPrinciplesForReview,
   updatePrincipleReview,
   updatePrincipleContent,
+  getAllPrinciples,
   deletePrinciple,
   addLog,
   getLogsByThread,
@@ -21,7 +22,8 @@ import {
 import {
   parseAndSliceInput,
   checkConflict,
-  summarizeContext
+  summarizeContext,
+  consultAI
 } from './ai.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -53,7 +55,9 @@ bot.help((ctx) => {
     `• /threads - List semua thread (Active & Cold)\n` +
     `• /focus - Kelola 3 thread aktif (Hype)\n` +
     `• /load <id-thread> - Panggil context cheat-sheet thread\n` +
-    `• /log <id-thread> <catatan> - Catat progress cepat untuk cold thread\n` +
+    `• /log <id-thread> <catatan> - Catat progress cepat\n` +
+    `• /review - Ulas prinsip secara interaktif (Active & Cold)\n` +
+    `• /tanya <pertanyaan> - Tanya OS Otak AI (selaras dengan prinsipmu)\n` +
     `• /addthread <id-thread> <nama> - Tambah thread baru (karantina 7 hari jika SOS)\n\n` +
     `*Alur Input:* Kirim catatan/riset mentah langsung tanpa perintah. AI akan memecah, mendistribusikan, dan memicu *Conflict Guard* jika ada pertentangan.`,
     { parse_mode: 'Markdown' }
@@ -201,6 +205,97 @@ bot.command('log', async (ctx) => {
   }
 });
 
+async function sendTelegramReviewCard(ctx, threadId, principleId = null, editMessage = false) {
+  const thread = await getThread(threadId);
+  if (!thread) return ctx.reply('❌ Thread tidak ditemukan.');
+
+  const principles = await getPrinciplesByThread(threadId);
+  if (principles.length === 0) {
+    const text = `🎉 Semua prinsip dalam thread **${thread.name}** selesai diulas!`;
+    return editMessage ? ctx.editMessageText(text) : ctx.reply(text);
+  }
+
+  // Sort principles by next_review_at ASC (oldest reviewed / due first)
+  principles.sort((a, b) => new Date(a.next_review_at) - new Date(b.next_review_at));
+
+  let p = principles[0];
+  if (principleId) {
+    const found = principles.find(item => item.id === principleId);
+    if (found) p = found;
+  }
+
+  const countDue = principles.filter(item => new Date(item.next_review_at) <= new Date()).length;
+
+  const text = `📌 *Thread: ${thread.name}* (${countDue} due)\n\n"${p.content}"\n\n_Jeda saat ini: ${p.interval_days} hari_`;
+
+  const buttons = [
+    [
+      Markup.button.callback('✅ Paham', `paham_${p.id}`),
+      Markup.button.callback('✏️ Edit', `edit_${p.id}`)
+    ],
+    [
+      Markup.button.callback('🗑️ Hapus', `del_pr_${p.id}`),
+      Markup.button.callback('Berikutnya ➡️', `next_pr_${threadId}_${p.id}`)
+    ]
+  ];
+
+  if (editMessage) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: Markup.inlineKeyboard(buttons).reply_markup });
+    } catch (_) {
+      await ctx.answerCbQuery();
+    }
+  } else {
+    await ctx.reply(text, { parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons) });
+  }
+}
+
+bot.command('review', async (ctx) => {
+  const args = ctx.message.text.split(' ').slice(1);
+  const threadId = args[0];
+
+  try {
+    await initDb();
+    if (threadId) {
+      return sendTelegramReviewCard(ctx, threadId.toLowerCase());
+    }
+
+    const threads = await getAllThreads();
+    const due = await getPrinciplesForReview();
+
+    const buttons = threads.map(t => {
+      const count = due.filter(p => p.thread_id === t.id).length;
+      const label = `${t.name} ${count > 0 ? `⚡ (${count} due)` : ''}`;
+      return [Markup.button.callback(label, `rev_thread_${t.id}`)];
+    });
+
+    return ctx.reply('🧠 **Pilih Thread yang ingin Anda ulas:**', Markup.inlineKeyboard(buttons));
+  } catch (error) {
+    console.error(error);
+    return ctx.reply('❌ Gagal memuat sesi review.');
+  }
+});
+
+bot.command('tanya', async (ctx) => {
+  const text = ctx.message.text;
+  const match = text.match(/^\/tanya\s+(.+)$/);
+  if (!match) {
+    return ctx.reply('❌ Format salah. Gunakan: /tanya <pertanyaan Anda>');
+  }
+  const query = match[1];
+  await ctx.reply('🧠 Menghubungi OS Otak AI...');
+
+  try {
+    await initDb();
+    const allPrinciples = await getAllPrinciples();
+    const answer = await consultAI(query, allPrinciples);
+    return ctx.reply(answer, { parse_mode: 'Markdown' });
+  } catch (error) {
+    console.error(error);
+    return ctx.reply('❌ Gagal berdiskusi dengan AI.');
+  }
+});
+
 // Focus Toggler Callback Action
 bot.action(/^toggle_(.+)$/, async (ctx) => {
   const threadId = ctx.match[1];
@@ -270,6 +365,60 @@ bot.action(/^paham_(\d+)$/, async (ctx) => {
   }
 });
 
+bot.action(/^rev_thread_(.+)$/, async (ctx) => {
+  const threadId = ctx.match[1];
+  try {
+    await initDb();
+    await sendTelegramReviewCard(ctx, threadId, null, true);
+  } catch (error) {
+    console.error(error);
+    await ctx.reply('❌ Gagal memuat ulasan thread.');
+  }
+  return ctx.answerCbQuery();
+});
+
+bot.action(/^del_pr_(\d+)$/, async (ctx) => {
+  const principleId = parseInt(ctx.match[1]);
+  try {
+    await initDb();
+    await deletePrinciple(principleId);
+    await ctx.editMessageText('🗑️ *Prinsip berhasil dihapus secara permanen dari database.*', { parse_mode: 'Markdown' });
+    await ctx.answerCbQuery('Prinsip dihapus!');
+  } catch (error) {
+    console.error(error);
+    await ctx.answerCbQuery('Gagal menghapus prinsip.');
+  }
+});
+
+bot.action(/^next_pr_(.+)_(.+)$/, async (ctx) => {
+  const threadId = ctx.match[1];
+  const currentPrincipleId = parseInt(ctx.match[2]);
+
+  try {
+    await initDb();
+    const principles = await getPrinciplesByThread(threadId);
+    if (principles.length <= 1) {
+      await ctx.answerCbQuery('Hanya ada 1 prinsip di thread ini.');
+      return;
+    }
+
+    // Sort by next_review_at ASC
+    principles.sort((a, b) => new Date(a.next_review_at) - new Date(b.next_review_at));
+
+    const currentIndex = principles.findIndex(item => item.id === currentPrincipleId);
+    let nextIndex = currentIndex + 1;
+    if (nextIndex >= principles.length || nextIndex === -1) {
+      nextIndex = 0; // Wrap around to the start
+    }
+
+    const nextPrinciple = principles[nextIndex];
+    await sendTelegramReviewCard(ctx, threadId, nextPrinciple.id, true);
+  } catch (error) {
+    console.error(error);
+    await ctx.answerCbQuery('Gagal memuat prinsip berikutnya.');
+  }
+});
+
 bot.action(/^edit_(\d+)$/, async (ctx) => {
   const principleId = parseInt(ctx.match[1]);
   await setBotState('active_edit_id', principleId);
@@ -323,6 +472,15 @@ bot.on('text', async (ctx) => {
     await initDb();
     // 1. Edit Wizard Mode
     const activeEditId = await getBotState('active_edit_id');
+    
+    if (text.startsWith('/')) {
+      if (text.toLowerCase() === '/cancel' && activeEditId) {
+        await setBotState('active_edit_id', null);
+        return ctx.reply('❌ Pengeditan dibatalkan.');
+      }
+      return; // Let Telegraf route command messages to command handlers
+    }
+
     if (activeEditId) {
       await setBotState('active_edit_id', null); // Reset state
       await updatePrincipleContent(activeEditId, text);

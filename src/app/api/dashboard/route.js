@@ -12,9 +12,10 @@ import {
   getPrinciplesForReview,
   updatePrincipleReview,
   updatePrincipleContent,
+  getAllPrinciples,
   createThread
 } from '@/lib/db';
-import { parseAndSliceInput, checkConflict } from '@/lib/ai';
+import { parseAndSliceInput, checkConflict, consultAI } from '@/lib/ai';
 
 export async function GET() {
   try {
@@ -240,11 +241,15 @@ export async function POST(request) {
       return Response.json({ success: true, message: 'Prinsip berhasil dipindahkan ke Log Progress.' });
     }
 
-    // 8. Edit Principle Content Action
-    if (action === 'edit_principle') {
-      const { id, content } = body;
-      await updatePrincipleContent(id, content);
-      return Response.json({ success: true, message: 'Prinsip berhasil diperbarui.' });
+    // 9. AI Consultation Action (Ask OS Otak)
+    if (action === 'ask_consult') {
+      const { query } = body;
+      if (!query || query.trim() === '') {
+        return Response.json({ success: false, error: 'Query is empty' }, { status: 400 });
+      }
+      const allPrinciples = await getAllPrinciples();
+      const answer = await consultAI(query, allPrinciples);
+      return Response.json({ success: true, answer });
     }
 
     return Response.json({ success: false, error: 'Invalid action' }, { status: 400 });

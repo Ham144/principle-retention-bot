@@ -50,10 +50,19 @@ async function handleCronTrigger(request) {
       `"${target.content}"`;
 
     // 5. Send message
-    await bot.telegram.sendMessage(authorizedUserId, message, Markup.inlineKeyboard([
-      Markup.button.callback('Paham / Singkirkan', `paham_${target.id}`),
-      Markup.button.callback('Edit Teks', `edit_${target.id}`)
-    ]));
+    await bot.telegram.sendMessage(authorizedUserId, message, {
+      parse_mode: 'Markdown',
+      ...Markup.inlineKeyboard([
+        [
+          Markup.button.callback('✅ Paham', `paham_${target.id}`),
+          Markup.button.callback('✏️ Edit', `edit_${target.id}`)
+        ],
+        [
+          Markup.button.callback('🗑️ Hapus', `del_pr_${target.id}`),
+          Markup.button.callback('Berikutnya ➡️', `next_pr_${target.thread_id}_${target.id}`)
+        ]
+      ])
+    });
 
     console.log(`Successfully pushed review principle ID ${target.id} via API trigger.`);
     

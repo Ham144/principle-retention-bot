@@ -54,7 +54,8 @@ export async function initDb() {
   const defaultThreads = [
     { id: 'pethalvoid', name: 'AI Agency Pethalvoid', status: 'active' },
     { id: 'nutra', name: 'Dropshipping/Maklon Nutra', status: 'active' },
-    { id: 'career-search', name: 'Cari Kerja Luar Negeri (AI Eng)', status: 'active' }
+    { id: 'career-search', name: 'Cari Kerja Luar Negeri (AI Eng)', status: 'active' },
+    { id: 'personal', name: 'Personal (Life & Health)', status: 'cold' }
   ];
 
   for (const t of defaultThreads) {
@@ -149,12 +150,17 @@ export async function getPrinciplesByThread(threadId) {
   return res.rows;
 }
 
+export async function getAllPrinciples() {
+  const res = await client.execute(`SELECT * FROM principles`);
+  return res.rows;
+}
+
 export async function getPrinciplesForReview() {
   const res = await client.execute(`
     SELECT p.*, t.name as thread_name 
     FROM principles p
     JOIN threads t ON p.thread_id = t.id
-    WHERE t.status = 'active' AND p.next_review_at <= CURRENT_TIMESTAMP
+    WHERE p.next_review_at <= CURRENT_TIMESTAMP
   `);
   return res.rows;
 }

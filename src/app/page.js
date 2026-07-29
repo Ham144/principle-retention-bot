@@ -17,11 +17,44 @@ export default function Home() {
   const [editingContent, setEditingContent] = useState('');
   const [activeReviewThreadId, setActiveReviewThreadId] = useState(null);
 
+  const [consultQuery, setConsultQuery] = useState('');
+  const [consultAnswer, setConsultAnswer] = useState('');
+  const [consultLoading, setConsultLoading] = useState(false);
+
   // Set document title
   useEffect(() => {
     document.title = '🧠 OS Otak: RAM Manager';
     loadData();
   }, []);
+
+  async function handleAskConsult(e) {
+    e.preventDefault();
+    if (consultLoading || !consultQuery.trim()) return;
+
+    setConsultLoading(true);
+    setConsultAnswer('');
+    try {
+      const res = await fetch('/api/dashboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ask_consult',
+          query: consultQuery
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setConsultAnswer(data.answer);
+      } else {
+        setConsultAnswer(`❌ Gagal: ${data.error || 'Kesalahan Server'}`);
+      }
+    } catch (e) {
+      console.error(e);
+      setConsultAnswer('❌ Kesalahan koneksi.');
+    } finally {
+      setConsultLoading(false);
+    }
+  }
 
   // Auto-close review panel when no due principles are left in active review thread
   useEffect(() => {
@@ -764,6 +797,60 @@ export default function Home() {
                 {dumpLoading ? 'Mengolah dengan AI...' : 'Kirim Catatan'}
               </button>
             </form>
+          </div>
+
+          {/* AI Consultation Panel */}
+          <div className="sidebar-panel">
+            <h3>💬 Tanya OS Otak (AI Consult)</h3>
+            <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
+              Tanyakan dilema/saran bisnis. AI akan menyintesis jawaban yang 100% selaras dengan prinsip-prinsip kustom OS Otakmu.
+            </p>
+            <form onSubmit={handleAskConsult}>
+              <div className="form-group" style={{ marginBottom: '0.5rem' }}>
+                <input 
+                  type="text"
+                  style={{
+                    width: '100%',
+                    background: '#18181b',
+                    border: '1px solid var(--card-border)',
+                    borderRadius: '6px',
+                    color: 'var(--text-primary)',
+                    padding: '0.5rem',
+                    fontSize: '0.85rem'
+                  }}
+                  value={consultQuery}
+                  onChange={(e) => setConsultQuery(e.target.value)}
+                  placeholder="Misal: cara scale meta ads dropship?"
+                  disabled={consultLoading}
+                />
+              </div>
+              <button 
+                type="submit" 
+                className="btn btn-primary" 
+                style={{ width: '100%', background: 'var(--color-cold)', borderColor: 'var(--color-cold)', color: '#09090b', fontWeight: 'bold' }}
+                disabled={consultLoading || !consultQuery.trim()}
+              >
+                {consultLoading ? 'Berdiskusi dengan AI...' : 'Tanya OS Otak'}
+              </button>
+            </form>
+
+            {consultAnswer && (
+              <div style={{
+                marginTop: '0.75rem',
+                background: 'rgba(0, 0, 0, 0.3)',
+                border: '1px solid var(--card-border)',
+                borderRadius: '8px',
+                padding: '0.75rem',
+                maxHeight: '180px',
+                overflowY: 'auto',
+                fontSize: '0.8rem',
+                lineHeight: '1.4',
+                whiteSpace: 'pre-wrap',
+                color: 'var(--text-primary)'
+              }}>
+                {consultAnswer}
+              </div>
+            )}
           </div>
 
           {/* Activity Log Feed */}

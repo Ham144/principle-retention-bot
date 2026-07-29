@@ -59,21 +59,23 @@ export async function parseAndSliceInput(text, existingThreads) {
     Analyze the following user input and slice it into individual actions, principles, progress logs, or focus changes.
     
     This input might be extremely complex, long, and contain multiple paragraphs with overlapping ideas.
-    Be highly intelligent and analytical. Follow these specific rules:
+    Be highly intelligent, objective, and analytical. Follow these specific rules:
 
     RULES FOR SLICING & CATEGORIZATION:
-    1. Bias Towards Existing Threads (Cocokologi): DO NOT invent new threads unless the topic is 100% unrelated to any existing threads. Force-map items to existing threads: [${threadsStr}] if they are related to digital business, programming, automation, or marketing.
-    2. Smart Grouping (Cohesive Blocks): If the input contains a structured list, a set of parameters, or a summarized breakdown (e.g., list of weights like '#1 Margin 33%, #2 Urgency 32%...' or detailed business definitions), DO NOT shred or split them into separate line items. Keep the entire block/list intact as a SINGLE cohesive principle or log string.
-    3. Noise Filtering (Ignore Unimportant Thoughts): Filter out thoughts that have no actionable or long-term strategic value. Fleeting reflections, general complaints, rhetorical questions, or comments on failures (e.g., "aku kayaknya ADHD parah", "Hexadim mungkin gagal karena trial 3 minggu...") should be classified with type: "ignore" so they do not clutter the database.
-    4. Content Formatting: Make each content string clean, preserving the original formatting of cohesive lists or parameter blocks. Do not add conversational intro/outro text.
-    5. Classify the item type:
-       - "principle": A rule, threshold, guideline, or principle to be reviewed over time (e.g. "Do not learn Python, stick to JS", or the Nutra success parameters list).
+    1. Explicit User Prefixes (Mandatory): If the input starts with a prefix followed by a colon (e.g., "personal: ...", "hexadim: ..."), and this prefix does not match any existing thread ID, you MUST treat it as a request to create a NEW thread. The thread_id must be the lowercase, hyphenated prefix (e.g., "personal" or "hexadim"), and "new_thread_name" should be the capitalized version (e.g. "Personal" or "Hexadim").
+    2. Bias Towards Existing Threads (Cocokologi): If there is NO explicit user prefix, force-map items to existing threads: [${threadsStr}] if they are related to digital business, programming, automation, or marketing. Do not invent new threads unless the topic is 100% unrelated to any existing threads.
+    3. Smart Grouping (Cohesive Blocks): If the input contains a structured list, a set of parameters, or a summarized breakdown (e.g., list of weights like '#1 Margin 33%...', or numbered lists of criteria/variables), DO NOT shred or split them into separate line items. Keep the entire block/list intact as a SINGLE cohesive principle or log string.
+    4. Strict Noise Filtering (Do NOT ignore personal rules): You must ONLY ignore pure conversational filler (e.g., "halo bot", "test"), temporary complaints ("capek banget hari ini"), or rhetorical filler.
+       DO NOT ignore lifestyle rules, relationship variables, partner criteria, health/diet guidelines, philosophy, or personal goals (e.g., "variabel mutlak cari istri", "workout schedule"). These are highly strategic personal principles that the user wants to retain.
+    5. Content Formatting: Make each content string clean, preserving the original formatting of cohesive lists or parameter blocks. Do not add conversational intro/outro text.
+    6. Classify the item type:
+       - "principle": A rule, threshold, guideline, or principle to be reviewed over time (including relationship rules, lifestyle criteria, and business parameter lists).
        - "log": A simple record of historical progress or work done.
        - "focus_change": An explicit intent to focus, activate, or deactivate a thread.
-       - "ignore": For noise, fleeting comments, or conversational filler.
-    6. Set "confidence":
-       - "high": If the classification to an existing thread is certain.
-       - "low": If you are creating a NEW thread (rare, only when 100% unrelated) or if the mapping to an existing thread is highly ambiguous.
+       - "ignore": For pure chat filler, greetings, or temporary complaints only.
+    7. Set "confidence":
+       - "high": If the classification to an existing thread is certain, or if the user explicitly used a prefix matching an existing thread.
+       - "low": If you are proposing a NEW thread (no matching ID exists) or if the mapping to an existing thread is highly ambiguous.
 
     Existing threads: [${threadsStr}]
     
@@ -178,5 +180,25 @@ export async function summarizeContext(threadName, principles, logs) {
   } catch (error) {
     console.error('Error in summarizeContext:', error);
     return `Failed to summarize context for ${threadName}.`;
+  }
+}
+
+export async function consultAI(query, principles) {
+  const pList = principles.map(p => `- [Thread: ${p.thread_id}] ${p.content}`).join('\n');
+  const prompt = `
+    User query: "${query}"
+
+    User Core Principles (MANDATORY STRATEGIC CONSTRAINTS - DO NOT CONTRADICT OR VIOLATE THESE):
+    ${pList || '- Belum ada prinsip.'}
+
+    Provide a creative, practical, and highly strategic answer. Use your web knowledge to look up details if needed (e.g. Meta Ads specs, JS framework updates, target audience behaviors), but the response MUST be strictly framed and filtered under the user's custom principles.
+    Respond in friendly, straightforward Indonesian. Keep it concise, structured, and highly actionable (bullet points are preferred).
+  `;
+
+  try {
+    return await callOpenRouter(prompt, false);
+  } catch (error) {
+    console.error('Error in consultAI:', error);
+    return 'Gagal berdiskusi dengan AI. Coba beberapa saat lagi.';
   }
 }
