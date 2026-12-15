@@ -27,7 +27,7 @@ Aplikasi dasbor web akan berjalan di `http://localhost:3000`.
 ## ⚡ Fitur Utama & Cara Penggunaan
 
 ### 1. Dasbor Web (`http://localhost:3000`)
-* **Note Slicing & Categorization:** Masukkan teks riset/curhatan mentah di sidebar kanan. AI akan memilahnya menjadi prinsip/log dan memetakannya otomatis ke thread yang sesuai (`pethalvoid`, `nutra`, `career-search`, atau `personal`).
+* **Note Slicing & Categorization:** Masukkan teks riset/curhatan mentah di sidebar kanan. AI akan memilahnya menjadi prinsip/log dan memetakannya otomatis ke thread yang sesuai (`_`, `nutra`, `career-search`, atau `personal`).
 * **Conflict Guard:** Mencegah prinsip baru yang bertentangan atau duplikat dengan data lama di database. Duplikat akan otomatis dilewati, sementara kontradiksi akan menampilkan panel resolusi *side-by-side*.
 * **Konfirmasi Manual:** Jika AI ragu (`confidence: low`) atau mengusulkan thread baru, data ditahan pada panel konfirmasi agar Anda bisa memetakan ulang secara manual sebelum disimpan.
 * **Inline Spaced Retention Review:** Pada setiap kartu thread (baik Active, Cold, maupun Sandbox), tombol **"Ulas Prinsip"** akan muncul jika ada prinsip yang jatuh tempo. Klik untuk mereview langsung secara inline tanpa berpindah halaman.
